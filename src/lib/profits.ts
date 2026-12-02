@@ -1,9 +1,9 @@
+
 /**
  * Profit tracking.
  *
  * When an admin marks an order Completed they record how much profit the order
- * produced. Records live in the `profits` collection, keyed by the order id so
- * the same order can never be recorded twice.
+ * produced. Records live in the `profits` collection, keyed by the order id.
  */
 
 import { useEffect, useState } from "react";
@@ -19,7 +19,7 @@ import {
 import { useFirebase } from "./firebase";
 
 export interface ProfitRecord {
-  id: string; // === orderId / Firestore document ID
+  id: string;
   orderId: string;
   productId: string;
   productName: string;
@@ -28,7 +28,6 @@ export interface ProfitRecord {
   quantity: number;
   salePrice: number;
   profitAmount: number;
-  completedDate: number;
   completedBy: string;
 }
 
@@ -45,7 +44,7 @@ export interface ProfitInput {
 }
 
 /**
- * True when a profit entry already exists for this order.
+ * Check whether a profit entry already exists.
  */
 export async function profitExists(
   db: Firestore,
@@ -59,8 +58,7 @@ export async function profitExists(
 }
 
 /**
- * Save a profit record.
- * Never overwrites an existing one.
+ * Save a profit record without a completed date.
  */
 export async function saveProfit(
   db: Firestore,
@@ -89,7 +87,6 @@ export async function saveProfit(
     quantity: input.quantity,
     salePrice: input.salePrice,
     profitAmount: input.profitAmount,
-    completedDate: Date.now(),
     completedBy: input.completedBy,
   };
 
@@ -98,11 +95,6 @@ export async function saveProfit(
 
 /**
  * Delete a profit record.
- *
- * The document ID is the same as the orderId because saveProfit()
- * stores every profit record using the orderId as its document ID.
- *
- * Firestore Security Rules must allow delete for the admin.
  */
 export async function deleteProfit(
   db: Firestore,
@@ -133,7 +125,6 @@ export async function deleteProfit(
 
 /**
  * Real-time profits subscription.
- * Newest first.
  */
 export function useProfits() {
   const { db, ready } = useFirebase();
@@ -142,8 +133,7 @@ export function useProfits() {
     ProfitRecord[]
   >([]);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!db) {
@@ -165,12 +155,6 @@ export function useProfits() {
             "id"
           >),
         }));
-
-        all.sort(
-          (a, b) =>
-            (b.completedDate ?? 0) -
-            (a.completedDate ?? 0),
-        );
 
         setProfits(all);
         setLoading(false);
@@ -195,59 +179,15 @@ export function useProfits() {
   };
 }
 
-// -----------------------------------------------------------------------------
-// Date ranges
-// -----------------------------------------------------------------------------
-
-export function startOfToday(
-  d = new Date(),
-) {
-  const x = new Date(d);
-
-  x.setHours(0, 0, 0, 0);
-
-  return x.getTime();
-}
-
 /**
- * Week starts on Monday.
+ * Sum all profit amounts.
  */
-export function startOfWeek(
-  d = new Date(),
-) {
-  const x = new Date(d);
-
-  x.setHours(0, 0, 0, 0);
-
-  const day =
-    (x.getDay() + 6) % 7;
-
-  x.setDate(
-    x.getDate() - day,
-  );
-
-  return x.getTime();
-}
-
-export function startOfMonth(
-  d = new Date(),
-) {
-  const x = new Date(d);
-
-  x.setHours(0, 0, 0, 0);
-
-  x.setDate(1);
-
-  return x.getTime();
-}
-
 export const sum = (
   rows: ProfitRecord[],
 ) =>
   rows.reduce(
     (total, row) =>
-      total +
-      (row.profitAmount || 0),
+      total + (row.profitAmount || 0),
     0,
   );
 
@@ -260,41 +200,24 @@ export interface ProfitStats {
   average: number;
 }
 
+/**
+ * Date-based statistics are no longer available
+ * because completedDate has been removed.
+ *
+ * Today, Week and Month return zero.
+ * Total, count and average remain accurate.
+ */
 export function computeStats(
   rows: ProfitRecord[],
 ): ProfitStats {
-  const t = startOfToday();
-  const w = startOfWeek();
-  const m = startOfMonth();
-
   const total = sum(rows);
 
   return {
     total,
-
-    today: sum(
-      rows.filter(
-        (r) =>
-          r.completedDate >= t,
-      ),
-    ),
-
-    week: sum(
-      rows.filter(
-        (r) =>
-          r.completedDate >= w,
-      ),
-    ),
-
-    month: sum(
-      rows.filter(
-        (r) =>
-          r.completedDate >= m,
-      ),
-    ),
-
+    today: 0,
+    week: 0,
+    month: 0,
     count: rows.length,
-
     average: rows.length
       ? total / rows.length
       : 0,
@@ -311,8 +234,7 @@ export interface ProductAggregate {
 }
 
 /**
- * Group profit records per product
- * for the analytics section.
+ * Group profit records per product.
  */
 export function aggregateByProduct(
   rows: ProfitRecord[],
@@ -324,49 +246,34 @@ export function aggregateByProduct(
 
   for (const r of rows) {
     const key =
-      r.productId ||
-      r.productName;
+      r.productId || r.productName;
 
     const cur =
-      map.get(key) ??
-      {
+      map.get(key) ?? {
         productId: r.productId,
-        productName:
-          r.productName,
-        productImage:
-          r.productImage,
+        productName: r.productName,
+        productImage: r.productImage,
         units: 0,
         profit: 0,
         orders: 0,
       };
 
-    cur.units +=
-      r.quantity || 0;
-
-    cur.profit +=
-      r.profitAmount || 0;
-
+    cur.units += r.quantity || 0;
+    cur.profit += r.profitAmount || 0;
     cur.orders += 1;
 
-    if (
-      !cur.productImage &&
-      r.productImage
-    ) {
-      cur.productImage =
-        r.productImage;
+    if (!cur.productImage && r.productImage) {
+      cur.productImage = r.productImage;
     }
 
     map.set(key, cur);
   }
 
-  return Array.from(
-    map.values(),
-  );
+  return Array.from(map.values());
 }
 
 /**
- * Build a CSV string of the given
- * profit rows.
+ * Build a CSV string without a Date column.
  */
 export function profitsToCsv(
   rows: ProfitRecord[],
@@ -378,34 +285,26 @@ export function profitsToCsv(
     "Quantity",
     "Sale Price",
     "Profit",
-    "Date",
     "Completed By",
   ];
 
   const esc = (
     v: string | number,
   ) =>
-    `"${String(v).replace(
-      /"/g,
-      '""',
-    )}"`;
+    `"${String(v).replace(/"/g, '""')}"`;
 
-  const lines = rows.map(
-    (r) =>
-      [
-        r.orderId,
-        r.productName,
-        r.customerName,
-        r.quantity,
-        r.salePrice,
-        r.profitAmount,
-        new Date(
-          r.completedDate,
-        ).toLocaleString(),
-        r.completedBy,
-      ]
-        .map(esc)
-        .join(","),
+  const lines = rows.map((r) =>
+    [
+      r.orderId,
+      r.productName,
+      r.customerName,
+      r.quantity,
+      r.salePrice,
+      r.profitAmount,
+      r.completedBy,
+    ]
+      .map(esc)
+      .join(","),
   );
 
   return [
@@ -414,6 +313,9 @@ export function profitsToCsv(
   ].join("\n");
 }
 
+/**
+ * Download CSV file.
+ */
 export function downloadCsv(
   filename: string,
   csv: string,
@@ -425,11 +327,9 @@ export function downloadCsv(
     },
   );
 
-  const url =
-    URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
 
-  const a =
-    document.createElement("a");
+  const a = document.createElement("a");
 
   a.href = url;
   a.download = filename;
