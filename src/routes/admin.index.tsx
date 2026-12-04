@@ -23,6 +23,7 @@ import { ImportProductsDialog } from "@/components/nexas/admin/ImportProductsDia
 import { BulkAddProductsDialog } from "@/components/nexas/admin/BulkAddProductsDialog";
 import { RepairImagesDialog } from "@/components/nexas/admin/RepairImagesDialog";;
 import { ChatsPanel } from "@/components/nexas/admin/ChatsPanel";
+import { AdminManagementPanel } from "@/components/nexas/admin/AdminManagementPanel";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,6 +68,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { useFirebase } from "@/lib/firebase";
+import { useAdminAccess } from "@/lib/admin-access";
 import { useUI } from "@/lib/ui-context";
 
 import {
@@ -118,6 +120,7 @@ export const Route = createFileRoute("/admin/")({
 
 function Admin() {
   const { auth, user, ready } = useFirebase();
+  const { role: adminRole } = useAdminAccess();
   const { openAdminLogin } = useUI();
 
   const { threads: chatThreads } = useChatThreads();
@@ -214,7 +217,7 @@ function Admin() {
 
       <Tabs defaultValue="orders" className="mt-8">
 
-        <TabsList>
+        <TabsList className="max-w-full flex-wrap justify-start gap-1">
 
           <TabsTrigger value="orders">
             Orders
@@ -240,6 +243,12 @@ function Admin() {
               </span>
             )}
           </TabsTrigger>
+
+          {adminRole === "main" && (
+            <TabsTrigger value="admin-management">
+              Admin Management
+            </TabsTrigger>
+          )}
 
         </TabsList>
 
@@ -274,6 +283,12 @@ function Admin() {
         >
           <ChatsPanel />
         </TabsContent>
+
+        {adminRole === "main" && (
+          <TabsContent value="admin-management" className="mt-6">
+            <AdminManagementPanel isMainAdmin />
+          </TabsContent>
+        )}
 
       </Tabs>
 
