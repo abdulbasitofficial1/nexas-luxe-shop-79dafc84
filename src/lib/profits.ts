@@ -1,3 +1,4 @@
+
 /**
  * Profit tracking.
  *
@@ -19,7 +20,7 @@ import {
 import { useFirebase } from "./firebase";
 
 export interface ProfitRecord {
-  id: string; // === orderId / Firestore document ID
+  id: string;
   orderId: string;
   productId: string;
   productName: string;
@@ -98,11 +99,6 @@ export async function saveProfit(
 
 /**
  * Delete a profit record.
- *
- * The document ID is the same as the orderId because saveProfit()
- * stores every profit record using the orderId as its document ID.
- *
- * Firestore Security Rules must allow delete for the admin.
  */
 export async function deleteProfit(
   db: Firestore,
@@ -133,37 +129,35 @@ export async function deleteProfit(
 
 /**
  * Real-time profits subscription.
+ * Starts only when enabled is true.
  * Newest first.
  */
-export function useProfits() {
+export function useProfits(enabled: boolean) {
   const { db, ready } = useFirebase();
 
-  const [profits, setProfits] = useState<
-    ProfitRecord[]
-  >([]);
-
-  const [loading, setLoading] =
-    useState(true);
+  const [profits, setProfits] = useState<ProfitRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!db) {
-      if (ready) {
-        setLoading(false);
-      }
-
+    if (!ready) {
+      setLoading(true);
       return;
     }
 
+    if (!enabled || !db) {
+      setProfits([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
     const unsub = onSnapshot(
       collection(db, "profits"),
-
       (snap) => {
         const all = snap.docs.map((d) => ({
           id: d.id,
-          ...(d.data() as Omit<
-            ProfitRecord,
-            "id"
-          >),
+          ...(d.data() as Omit<ProfitRecord, "id">),
         }));
 
         all.sort(
@@ -175,19 +169,19 @@ export function useProfits() {
         setProfits(all);
         setLoading(false);
       },
-
       (error) => {
         console.error(
           "Profit subscription error:",
           error,
         );
 
+        setProfits([]);
         setLoading(false);
       },
     );
 
     return unsub;
-  }, [db, ready]);
+  }, [db, ready, enabled]);
 
   return {
     profits,
@@ -331,10 +325,8 @@ export function aggregateByProduct(
       map.get(key) ??
       {
         productId: r.productId,
-        productName:
-          r.productName,
-        productImage:
-          r.productImage,
+        productName: r.productName,
+        productImage: r.productImage,
         units: 0,
         profit: 0,
         orders: 0,
