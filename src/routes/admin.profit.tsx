@@ -1,3 +1,4 @@
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useFirebase } from "@/lib/firebase";
 import { useUI } from "@/lib/ui-context";
+import { useAdminAccess } from "@/lib/admin-access";
 
 import {
   aggregateByProduct,
@@ -67,7 +69,16 @@ const rs = (n: number) =>
 function ProfitDashboard() {
   const { user, ready, db } = useFirebase();
   const { openAdminLogin } = useUI();
-  const { profits, loading } = useProfits();
+
+  const {
+    role: adminRole,
+    loading: accessLoading,
+  } = useAdminAccess();
+
+  // Global profit records are loaded only for the verified Main Admin role.
+  const { profits, loading } = useProfits(
+    adminRole === "main" && !accessLoading,
+  );
 
   const [range, setRange] =
     useState<RangeKey>("all");
@@ -215,6 +226,41 @@ function ProfitDashboard() {
           onClick={openAdminLogin}
         >
           Admin Login
+        </Button>
+      </div>
+    );
+  }
+
+  if (accessLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (adminRole !== "main") {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-24 text-center">
+        <ShieldAlert className="mx-auto size-12 text-destructive" />
+
+        <h1 className="mt-4 font-display text-2xl font-bold">
+          Access Denied
+        </h1>
+
+        <p className="mt-2 text-muted-foreground">
+          The Profit Dashboard is restricted to the Main Admin.
+        </p>
+
+        <Button
+          asChild
+          variant="goldOutline"
+          className="mt-6"
+        >
+          <Link to="/admin">
+            <ArrowLeft className="size-4" />
+            Back to Dashboard
+          </Link>
         </Button>
       </div>
     );
